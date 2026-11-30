@@ -25,6 +25,15 @@ describe('ReviewService.upsert — validações', () => {
     ).rejects.toMatchObject({ status: 400 });
   });
 
+  it('falha (400) quando comentário excede 500 caracteres', async () => {
+    await expect(
+      ReviewService.upsert({ userId: 1, gameId: 1, rating: 5, comment: 'a'.repeat(501) })
+    ).rejects.toMatchObject({
+      status: 400,
+      message: 'Comentário deve ter no máximo 500 caracteres.',
+    });
+  });
+
   it('falha (404) quando jogo não existe', async () => {
     Game.findByPk.mockResolvedValue(null);
     await expect(
