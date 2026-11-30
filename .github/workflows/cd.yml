@@ -1,0 +1,74 @@
+name: CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag SemVer opcional (ex: v1.0.0). Se vazio, incrementa automaticamente.'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  staging:
+    name: Deploy Staging
+    runs-on: ubuntu-latest
+    environment: staging
+
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Validar suíte de testes
+        run: npm run test:coverage
+
+      - name: Verificação de staging
+        run: echo "Staging validado para o commit ${{ github.sha }}"
+
+  production:
+    name: Deploy Production & Release
+    needs: staging
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Baixar o código e tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Definir tag SemVer e publicar Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            NEXT_TAG="$INPUT_TAG"
+          else
+            LAST_TAG=$(git tag --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
+            if [ -z "$LAST_TAG" ]; then
+              NEXT_TAG="v1.0.0"
+            else
+              IFS='.' read -r MAJOR MINOR PATCH <<< "${LAST_TAG#v}"
+              NEXT_TAG="v${MAJOR}.${MINOR}.$((PATCH + 1))"
+            fi
+          fi
+          echo "Publicando Release $NEXT_TAG para o commit ${{ github.sha }}"
+          gh release create "$NEXT_TAG" \
+            --target "${{ github.sha }}" \
+            --title "$NEXT_TAG" \
+            --generate-notes \
+            --latest
