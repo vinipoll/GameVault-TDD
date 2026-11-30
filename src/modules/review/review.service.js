@@ -12,6 +12,11 @@ const ReviewService = {
       err.status = 400;
       throw err;
     }
+    if (typeof comment === 'string' && comment.length > 500) {
+      const err = new Error('Comentário deve ter no máximo 500 caracteres.');
+      err.status = 400;
+      throw err;
+    }
     const game = await Game.findByPk(gameId);
     if (!game) {
       const err = new Error('Jogo não encontrado.');
